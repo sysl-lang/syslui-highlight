@@ -1,0 +1,32 @@
+// syslUI's code editor coloured by TextMate grammars.
+//
+//     dependencies {
+//       syslui-highlight { git = "github.com/sysl-lang/syslui-highlight", version = "0.1.0" }
+//     }
+//
+// The module a program imports is `sh.sysl.ui_highlight`. A program naming this one gets syslUI and
+// the highlighter with it.
+//
+// **It is a separate package rather than part of syslUI, and the reason is the link line.** The
+// highlighter matches with Oniguruma, a system library found through pkg-config, and a link directive
+// is never pruned: in syslUI's own manifest it would put `-lonig` on every consumer's link line,
+// including a program with no editor in it. That is the argument that keeps SDL3 in `syslui-sdl`.
+package {
+  name    = "syslui-highlight"
+  version = "0.1.0"
+
+  // The compiler this was written and tested against, which is also syslUI 0.2.10's floor.
+  sysl = "0.20.1"
+}
+
+dependencies {
+  syslui      { git = "github.com/sysl-lang/syslui",      version = "0.2.10" }
+  highlighter { git = "github.com/sysl-lang/highlighter", version = "0.2.4" }
+}
+
+// **`heap`**, because a line's spans and the states handed out are sized by the text. **`posix`**
+// comes with both dependencies — Oniguruma and PlutoVG are hosted libraries.
+requires {
+  heap  = true
+  posix = true
+}

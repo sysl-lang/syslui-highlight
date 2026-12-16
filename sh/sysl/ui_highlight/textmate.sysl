@@ -1,0 +1,132 @@
+module sh.sysl.ui_highlight
+
+import sh.sysl.highlighter.{Highlighter, LineState, Token, category_of_scopes, from_json, grammar_for_extension}
+import sh.sysl.ui.{Highlighted, LineHighlighter, Span}
+import sysl.buf.{Buf, buf}
+
+// syslUI's `LineHighlighter` over a grammar in the TextMate format: a code editor's rows coloured by
+// the grammars the `highlighter` package carries, chosen by a file's extension, or by any grammar a
+// program reads itself.
+//
+// **The editor's state is a number and the tokenizer's is a stack**, so the stacks are kept here and
+// each distinct one answers its own number. Equal stacks answer the same number, which is what lets
+// the editor stop re-highlighting at the first row whose leaving state did not change. A highlighter
+// keeps every distinct state it has met for as long as it lives; a text has few of them -- one per
+// combination of constructs left open at a line's end -- and the lookup is a scan of them.
+//
+// **A span's offsets are bytes**, as the editor's are, and a token's text is a run of whole
+// characters, so every span starts and ends on a character's first byte.
+
+// The colour of each rendering category `category_of_scopes` answers, as `0xRRGGBB`. A token whose
+// category is `""` gets no span and is drawn in the theme's ink.
+struct Palette derives Eq
+    keyword: u32
+    string: u32
+    comment: u32
+    number: u32
+    `type`: u32
+    function: u32
+    variable: u32
+    punctuation: u32
+
+    // `category`'s colour, or `None` for `""` and for a name this palette does not hold.
+    color_of(self, category: string) -> Option[u32]
+        category match
+            "keyword" -> Some(self.keyword)
+            "string" -> Some(self.string)
+            "comment" -> Some(self.comment)
+            "number" -> Some(self.number)
+            "type" -> Some(self.`type`)
+            "function" -> Some(self.function)
+            "variable" -> Some(self.variable)
+            "punctuation" -> Some(self.punctuation)
+            _ -> None
+end Palette
+
+// Atom's One Dark, the colours `highlighter`'s `one_dark()` writes as CSS -- for syslUI's `dark()`.
+dark_palette() -> Palette =
+    Palette(keyword = 0xC678DD, string = 0x98C379, comment = 0x5C6370, number = 0xD19A66,
+            `type` = 0xE5C07B, function = 0x61AFEF, variable = 0xE06C75, punctuation = 0xABB2BF)
+
+// Atom's One Light, as `highlighter`'s `one_light()` -- for syslUI's `light()`.
+light_palette() -> Palette =
+    Palette(keyword = 0xA626A4, string = 0x50A14F, comment = 0xA0A1A7, number = 0x986801,
+            `type` = 0xC18401, function = 0x4078F2, variable = 0xE45649, punctuation = 0x383A42)
+
+// A grammar's highlighter, its palette, and the states handed out: a state's number is its index.
+private struct TextMate
+    hl: Highlighter
+    palette: Palette
+    states: Buf[LineState]
+
+    // `s`'s number: the one an equal state already has, or a new one.
+    intern(*self, s: LineState) -> int
+        for i in 0..<self.states.len()
+            if self.states[i] == s then return int(i)
+
+        self.states.push(s)
+        int(self.states.len()) - 1
+end TextMate
+
+impl LineHighlighter for TextMate
+    // The grammar's first state is interned first, so it is always 0.
+    initial(*self) -> int = 0
+
+    // **A row the tokenizer refuses is drawn plain and leaves the state it was given**, as is a row
+    // given a number this highlighter never handed out: the rows below go on from what they had.
+    highlight(*self, line: string, state: int) -> Highlighted
+        if state < 0 || state >= int(self.states.len()) then return Highlighted(buf(), state)
+
+        self.hl.tokenize_line(line, self.states[usize(state)]) match
+            Ok(r) -> Highlighted(spans_of(r.tokens, self.palette), self.intern(r.state))
+            Err(_) -> Highlighted(buf(), state)
+    end highlight
+
+// The highlighter for files ending in `.extension` (no dot, any case), from the grammars the
+// `highlighter` package carries -- `sysl`, `avin`, `lavin`, `rs`, `py`, `ts`, `json`, `yml`, `sh`,
+// `html`, `xml`, `css`, `go` and the rest of `grammar_for_extension`'s list. `None` for an extension
+// it carries no grammar for, which a caller answers with `plain_highlighter()`.
+textmate_highlighter(extension: string, palette: Palette = dark_palette()) -> Option[&LineHighlighter]
+    grammar_for_extension(extension) match
+        Some(json) ->
+            from_json(json) match
+                Ok(h) -> Some(textmate_from(h, palette))
+                Err(_) -> None
+        None -> None
+
+// The highlighter for a grammar's JSON text -- a `.tmLanguage.json` file a program read itself --
+// or why it is not one.
+textmate_from_json(grammar: string, palette: Palette = dark_palette()) -> Result[&LineHighlighter, string]
+    Ok(textmate_from(from_json(grammar)?, palette))
+
+// The highlighter for a grammar already loaded.
+textmate_from(h: Highlighter, palette: Palette = dark_palette()) -> &LineHighlighter
+    var states: Buf[LineState] = buf()
+
+    states.push(h.initial_state())
+    TextMate(h, palette, states)
+
+// A line's tokens as spans, each from where the token before it ended: one per token with a colour,
+// and a run of neighbours in one colour joined into one.
+private spans_of(tokens: Buf[Token], palette: Palette) -> Buf[Span]
+    var spans: Buf[Span] = buf()
+    var at = 0
+
+    for t in tokens.view()
+        val to = at + int(t.text.len)
+
+        if to > at
+            palette.color_of(category_of_scopes(t.scopes.view())) match
+                Some(c) ->
+                    val n = spans.len()
+
+                    if n > 0 && spans[n - 1].to == at && spans[n - 1].color == c
+                        spans[n - 1] = Span(spans[n - 1].from, to, c)
+                    else
+                        spans.push(Span(at, to, c))
+                None -> ()
+
+        at = to
+
+    spans
+end spans_of

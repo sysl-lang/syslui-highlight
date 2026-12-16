@@ -1,0 +1,339 @@
+module sh.sysl.ui_highlight
+
+import sh.sysl.ui.{Highlighted, LineHighlighter, Signal, Span, code_editor, document, plain_highlighter, signal}
+import sysl.buf.{Buf, buf}
+
+// The TextMate highlighter: its colours per language, its states, and an editor driven through it.
+
+private const DARK_KEYWORD: u32 = 0xC678DD
+private const DARK_STRING: u32 = 0x98C379
+private const DARK_COMMENT: u32 = 0x5C6370
+private const DARK_NUMBER: u32 = 0xD19A66
+
+private hl(ext: string) -> &LineHighlighter = textmate_highlighter(ext).expect(ext)
+
+// The colour drawn at byte `i`, or `None` where no span covers it.
+private color_at(spans: Buf[Span], i: int) -> Option[u32]
+    for s in spans.view()
+        if i >= s.from && i < s.to then return Some(s.color)
+
+    None
+
+// Whether one span runs exactly from `from` to `to` in `color`.
+private has_span(spans: Buf[Span], from: int, to: int, color: u32) -> bool
+    for s in spans.view()
+        if s == Span(from, to, color) then return true
+
+    false
+
+// Whether `b[i]` starts a character, or is the end of the bytes.
+private on_boundary(s: string, i: int) -> bool = i == int(s.len) || (s.bytes[usize(i)] & 0xC0) != 0x80
+
+// A highlighter that counts the rows it was asked for and passes them on.
+private struct Counted
+    inner: &LineHighlighter
+    calls: &Signal[int]
+
+impl LineHighlighter for Counted
+    initial(*self) -> int = self.inner.initial()
+
+    highlight(*self, line: string, state: int) -> Highlighted
+        self.calls.set(self.calls.read() + 1)
+        self.inner.highlight(line, state)
+
+// `n` rows of `row`.
+private rows(row: string, n: int) -> string
+    var text = row
+
+    for _ in 1..<n
+        text = text + "\n" + row
+
+    text
+
+// ## Languages
+
+@test("sysl: a declaration, a number and a line comment take their categories' colours")
+sysl_line()
+    val h = hl("sysl")
+    val r = h.highlight("val n = 42 // note", h.initial())
+
+    assert(has_span(r.spans, 0, 3, DARK_KEYWORD), "val")
+    assert(has_span(r.spans, 8, 10, DARK_NUMBER), "42")
+    assert(has_span(r.spans, 11, 18, DARK_COMMENT), "the comment, its marker with it")
+    assert(color_at(r.spans, 4) == None, "the name is ink")
+    assert(color_at(r.spans, 3) == None, "and so is the blank after val")
+
+@test("sysl: a string's quotes take the string's colour, and the run is one span")
+sysl_string_is_one_span()
+    val h = hl("sysl")
+    val r = h.highlight("val s = \"abc\"", h.initial())
+
+    assert(has_span(r.spans, 8, 13, DARK_STRING), s"${r.spans.len()} spans")
+
+@test("avin: a declaration, a number and a comment take their categories' colours")
+avin_line()
+    val h = hl("avin")
+    val r = h.highlight("val n = 42 // note", h.initial())
+
+    assert(has_span(r.spans, 0, 3, DARK_KEYWORD), "val")
+    assert(has_span(r.spans, 8, 10, DARK_NUMBER), "42")
+    assert(has_span(r.spans, 11, 18, DARK_COMMENT), "the comment")
+
+@test("lavin: a program line is coloured as avin and a prose line is not")
+lavin_lines()
+    val h = hl("lavin")
+    val prog = h.highlight("    val n = 42", h.initial())
+
+    assert(has_span(prog.spans, 4, 7, DARK_KEYWORD), "val")
+    assert(has_span(prog.spans, 12, 14, DARK_NUMBER), "42")
+
+    val prose = h.highlight("val is a word here.", h.initial())
+
+    assert(color_at(prose.spans, 0) != Some(DARK_KEYWORD), "prose is no program")
+
+@test("lavin: an avin fence carries its state to the line inside it")
+lavin_fence()
+    val h = hl("lavin")
+    val open = h.highlight("```avin", h.initial())
+    val inner = h.highlight("val s = 1", open.state)
+
+    assert(has_span(inner.spans, 0, 3, DARK_KEYWORD), "inside the fence")
+
+    val other = h.highlight("```text", h.initial())
+
+    assert(color_at(h.highlight("val s = 1", other.state).spans, 0) != Some(DARK_KEYWORD), "another fence is set as written")
+
+@test("palette: the light palette and a caller's own replace the dark one")
+palettes()
+    val light = textmate_highlighter("sysl", light_palette()).expect("sysl")
+
+    assert(has_span(light.highlight("val n = 42", light.initial()).spans, 0, 3, 0xA626A4))
+
+    val mine = Palette(keyword = 1, string = 2, comment = 3, number = 4, `type` = 5, function = 6,
+                       variable = 7, punctuation = 8)
+    val h = textmate_highlighter("sysl", mine).expect("sysl")
+    val r = h.highlight("val n = 42 // c", h.initial())
+
+    assert(has_span(r.spans, 0, 3, 1))
+    assert(has_span(r.spans, 8, 10, 4))
+    assert(has_span(r.spans, 11, 15, 3))
+
+@test("palette: color_of names the eight categories and nothing else")
+palette_categories()
+    val p = dark_palette()
+
+    assert(p.color_of("keyword") == Some(DARK_KEYWORD))
+    assert(p.color_of("type") == Some(p.`type`))
+    assert(p.color_of("punctuation") == Some(p.punctuation))
+    assert(p.color_of("") == None)
+    assert(p.color_of("operator") == None)
+    assert(dark_palette() != light_palette())
+
+// ## States
+
+@test("state: a block comment carries across rows and closes, and the state comes back to the same number")
+block_comment_across_rows()
+    val h = hl("sysl")
+    val plain = h.highlight("val a = 1", h.initial())
+    val open = h.highlight("/* open", plain.state)
+
+    assert(has_span(open.spans, 0, 7, DARK_COMMENT))
+    assert(open.state != plain.state, "inside a comment is another state")
+
+    val inside = h.highlight("val still", open.state)
+
+    assert(has_span(inside.spans, 0, 9, DARK_COMMENT), "a keyword inside a comment is comment")
+    assert_eq(inside.state, open.state, "still inside: the same number")
+
+    val close = h.highlight("done */ val x", inside.state)
+
+    assert(has_span(close.spans, 0, 7, DARK_COMMENT))
+    assert(has_span(close.spans, 8, 11, DARK_KEYWORD), "after the close, code again")
+    assert_eq(close.state, plain.state, "closed: the same number as before it opened")
+
+@test("state: a triple-quoted string carries across rows")
+triple_string_across_rows()
+    val h = hl("sysl")
+    val open = h.highlight("val s = \"\"\"", h.initial())
+    val body = h.highlight("val inside", open.state)
+
+    assert(has_span(body.spans, 0, 10, DARK_STRING))
+
+    val close = h.highlight("\"\"\" + 1", body.state)
+
+    assert(color_at(close.spans, 0) == Some(DARK_STRING))
+    assert(has_span(close.spans, 6, 7, DARK_NUMBER), "code after the close")
+    assert(close.state != body.state)
+
+@test("state: equal states intern to one number, and the first is 0")
+equal_states_intern()
+    val h = hl("sysl")
+
+    assert_eq(h.initial(), 0)
+
+    // After the first row `\A` no longer holds, so that state is a second one; every plain row after
+    // it leaves the same.
+    val a = h.highlight("val a = 1", 0).state
+    val b = h.highlight("val b = 2", a).state
+    val c = h.highlight("", b).state
+
+    assert(a != 0)
+    assert_eq(a, b)
+    assert_eq(b, c)
+
+    val x = h.highlight("/* x", a).state
+    val y = h.highlight("/* y", a).state
+
+    assert_eq(x, y, "two comments opened on different rows are one state")
+    assert(x != a)
+
+    // Highlighting the same rows again hands out nothing new.
+    assert_eq(h.highlight("val a = 1", 0).state, a)
+    assert_eq(h.highlight("/* z", b).state, x)
+
+@test("state: a highlighter's numbers are its own; two highlighters number independently")
+states_per_highlighter()
+    val one = hl("sysl")
+    val two = hl("sysl")
+    val s = one.highlight("/* x", one.highlight("val a", 0).state).state
+
+    assert_eq(s, 2)
+    assert_eq(two.highlight("val a", 0).state, one.highlight("val a", 0).state)
+
+    // `two` has handed out 0 and 1 only, so `one`'s 2 means nothing to it.
+    val r = two.highlight("still */", s)
+
+    assert_eq(r.spans.len(), 0)
+    assert_eq(r.state, s)
+
+// ## Refusals
+
+@test("unknown: an extension with no grammar is None, and the case of one that has one does not matter")
+unknown_extension()
+    assert(textmate_highlighter("nope").is_none())
+    assert(textmate_highlighter("").is_none())
+    assert(textmate_highlighter(".sysl").is_none(), "the extension is given without its dot")
+    assert(textmate_highlighter("SYSL").is_some())
+    assert(textmate_highlighter("rs").is_some())
+
+@test("by grammar: a grammar's JSON gives a highlighter, and text that is no grammar says why")
+by_grammar()
+    val g = """
+        { "scopeName": "source.t", "patterns": [ { "match": "hi", "name": "keyword.t" } ] }
+        """
+    val h = textmate_from_json(g).expect("loads")
+
+    assert(has_span(h.highlight("oh hi there", h.initial()).spans, 3, 5, DARK_KEYWORD))
+    assert(textmate_from_json("not json").is_err())
+
+@test("refused: a row the tokenizer refuses is plain and leaves the state it was given")
+tokenize_error_row()
+    val h = hl("sysl")
+    val open = h.highlight("/* x", h.highlight("val a", 0).state).state
+    val r = h.highlight("val a\nval b", open)
+
+    assert_eq(r.spans.len(), 0)
+    assert_eq(r.state, open)
+    assert_eq(h.highlight("val a\n", 0).state, 0)
+
+@test("refused: a number this highlighter never handed out is a plain row and is kept")
+unknown_state()
+    val h = hl("sysl")
+
+    for s in [-1, 1, 99]
+        val r = h.highlight("val a", s)
+
+        assert_eq(r.spans.len(), 0)
+        assert_eq(r.state, s)
+
+// ## Bytes
+
+@test("utf-8: spans are byte offsets and every one starts and ends on a character")
+multibyte_offsets()
+    val h = hl("sysl")
+    val line = "val é = \"🔎 café\" // ñ ü"
+    val r = h.highlight(line, h.initial())
+
+    assert(r.spans.len() >= 3)
+
+    for s in r.spans.view()
+        assert(on_boundary(line, s.from) && on_boundary(line, s.to), s"${s.from}..${s.to}")
+
+    // `é` is two bytes, `🔎` four and the second `é` two: the string is bytes 9 up to 21.
+    assert_eq(int(line.index_of("\"").expect("a quote")), 9)
+    assert(has_span(r.spans, 9, 21, DARK_STRING), "the whole string, quotes and all")
+    assert(has_span(r.spans, 22, int(line.len), DARK_COMMENT), "the comment to the end")
+
+@test("utf-8: a block comment of multibyte text spans the whole row")
+multibyte_comment_row()
+    val h = hl("sysl")
+    val open = h.highlight("/* ñ", h.initial())
+    val row = "🔎🔎 é"
+    val r = h.highlight(row, open.state)
+
+    assert(has_span(r.spans, 0, int(row.len), DARK_COMMENT))
+
+// ## The editor
+
+@test("editor: the README's example, an unknown extension falling back to the plain highlighter")
+readme_example()
+    val hl = textmate_highlighter("sysl", light_palette()).unwrap_or(plain_highlighter())
+    val editor = code_editor(document("val n = 42"), 1, highlighter = hl)
+
+    assert(has_span(editor.spans(0), 0, 3, 0xA626A4))
+
+    val none = textmate_highlighter("txt").unwrap_or(plain_highlighter())
+
+    assert_eq(code_editor(document("val n = 42"), 1, highlighter = none).spans(0).len(), 0)
+
+@test("editor: spans(row) are the highlighter's colours")
+editor_spans()
+    val e = code_editor(document("val n = 42\n/* a\nb */"), 1, highlighter = hl("sysl"))
+
+    assert(has_span(e.spans(0), 0, 3, DARK_KEYWORD))
+    assert(has_span(e.spans(2), 0, 4, DARK_COMMENT), "carried from the row above")
+
+@test("editor: an edit inside a row stops after that row, because its state interns to the same number")
+editor_stops_early()
+    val calls = signal(0)
+    val d = document(rows("val a = 1", 50))
+    val e = code_editor(d, 1, highlighter = Counted(hl("sysl"), calls))
+
+    e.spans(49)
+    assert_eq(calls.read(), 50)
+
+    d.go(10, 9)
+    d.insert("2")
+    calls.set(0)
+    e.spans(49)
+    assert_eq(calls.read(), 1, "row 10 only")
+    assert(has_span(e.spans(10), 8, 10, DARK_NUMBER))
+
+@test("editor: an opened comment runs down as far as asked, and closing it stops at the end")
+editor_comment_runs_on()
+    val calls = signal(0)
+    val d = document(rows("val a = 1", 50))
+    val e = code_editor(d, 1, highlighter = Counted(hl("sysl"), calls))
+
+    e.spans(49)
+    d.go(0, 0)
+    d.insert("/*")
+    calls.set(0)
+    e.spans(5)
+    assert_eq(calls.read(), 6, "lazily: rows 0 to 5")
+    e.spans(49)
+    assert_eq(calls.read(), 50, "and the rest when asked")
+    assert(has_span(e.spans(49), 0, 9, DARK_COMMENT))
+
+    d.go(30, 0)
+    d.insert("*/")
+    calls.set(0)
+    e.spans(49)
+    assert_eq(calls.read(), 20, "from the closing row to the end")
+    assert(has_span(e.spans(31), 0, 3, DARK_KEYWORD))
+
+    d.go(40, 9)
+    d.insert(" /* x */")
+    calls.set(0)
+    e.spans(49)
+    assert_eq(calls.read(), 1, "a comment opened and closed on one row stops at once")
