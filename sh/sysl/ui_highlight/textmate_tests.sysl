@@ -103,6 +103,38 @@ lavin_fence()
 
     assert(color_at(h.highlight("val s = 1", other.state).spans, 0) != Some(DARK_KEYWORD), "another fence is set as written")
 
+@test("hocon: a key, a number, a string and both comment forms take their categories' colours, by either extension")
+hocon_line()
+    for ext in ["hocon", "conf"]
+        val h = hl(ext)
+        val r = h.highlight("n = 42 // note", h.initial())
+
+        assert(has_span(r.spans, 4, 6, DARK_NUMBER), s"${ext}: 42")
+        assert(has_span(r.spans, 7, 14, DARK_COMMENT), s"${ext}: the comment")
+        assert(color_at(r.spans, 0) != None, s"${ext}: a key is coloured")
+
+        val s = h.highlight("s = \"abc\" # note", h.initial())
+
+        assert(has_span(s.spans, 4, 9, DARK_STRING), s"${ext}: the string")
+        assert(has_span(s.spans, 10, 16, DARK_COMMENT), s"${ext}: the hash comment")
+
+@test("markdown: a fence carries its state, the language inside is coloured, and an ordinary fence is not")
+markdown_fence()
+    for ext in ["md", "markdown"]
+        val h = hl(ext)
+        val open = h.highlight("```avin", h.initial())
+        val inner = h.highlight("val s = 1", open.state)
+
+        assert(has_span(inner.spans, 0, 3, DARK_KEYWORD), s"${ext}: inside the avin fence")
+
+        val other = h.highlight("```text", h.initial())
+
+        assert(color_at(h.highlight("val s = 1", other.state).spans, 0) != Some(DARK_KEYWORD), s"${ext}: another fence is set as written")
+
+        val quote = h.highlight("> note", h.initial())
+
+        assert(color_at(quote.spans, 2) == Some(DARK_COMMENT), s"${ext}: a quote is a comment")
+
 @test("palette: the light palette and a caller's own replace the dark one")
 palettes()
     val light = textmate_highlighter("sysl", light_palette()).expect("sysl")

@@ -6,7 +6,7 @@ of its `LineHighlighter` trait over grammars in the TextMate format, by way of
 
 ```hocon
 dependencies {
-  syslui-highlight { git = "github.com/sysl-lang/syslui-highlight", version = "0.1.0" }
+  syslui-highlight { git = "github.com/sysl-lang/syslui-highlight", version = "0.1.1" }
 }
 ```
 
@@ -25,7 +25,7 @@ val editor = code_editor(document(text), 1, highlighter = hl)
 
 | function | answers |
 |---|---|
-| `textmate_highlighter(extension, palette = dark_palette())` | `Option[&LineHighlighter]` — `None` for an extension `highlighter` carries no grammar for (`sysl`, `avin`, `lavin`, `rs`, `py`, `ts`, `js`, `json`, `yml`, `sh`, `html`, `xml`, `css`, `go`, …) |
+| `textmate_highlighter(extension, palette = dark_palette())` | `Option[&LineHighlighter]` — `None` for an extension `highlighter` carries no grammar for (`sysl`, `avin`, `lavin`, `md`, `markdown` with its fenced code, `hocon`, `conf`, `rs`, `py`, `ts`, `js`, `json`, `yml`, `sh`, `html`, `xml`, `css`, `go`, …) |
 | `textmate_from_json(grammar, palette = dark_palette())` | `Result[&LineHighlighter, string]` — over a `.tmLanguage.json` text the program read itself |
 | `textmate_from(h, palette = dark_palette())` | `&LineHighlighter` — over a `highlighter.Highlighter` already loaded |
 | `dark_palette()`, `light_palette()` | One Dark and One Light, for syslUI's `dark()` and `light()` |
