@@ -1,8 +1,11 @@
 github.com/sysl-lang/highlighter v0.2.4 sha256:8636fe89d58d2b8ba9adb54b881042bf24e470d70b0dc18cbc4a4bacf3f34fe8
 github.com/sysl-lang/highlighter v0.2.5 sha256:935dbb9157fdfbe8bf46eb8c21468abf34c173fc180bde9a91444058644ffa1e
 github.com/sysl-lang/highlighter v0.3.0 sha256:4e59030bee4602eddad25a76077361b393cc17f868caf6a710d1d2c1c0bcdc18
+github.com/sysl-lang/highlighter v0.3.1 sha256:a31588673152c13d5559cce92d3c11a0d9228ec4ac315915439a177972c41af5
 github.com/sysl-lang/json v0.2.6 sha256:05c18f45200e6fecba3ebb0a67f4c8123a7f5f937fd69c882737475cecc3ad55
 github.com/sysl-lang/oniguruma v0.1.5 sha256:753f9bab5083efc20dfbd8db61a29ab66263793d24ab92dd11f1b9ea91f3a57e
+github.com/sysl-lang/oniguruma v0.1.6 sha256:444521d28ab7d470ab3d7fb754c656ca5d896a42c452412ba75cf067a7d894f4
 github.com/sysl-lang/parsing v0.14.2 sha256:6a71afa1772c34482ca86d0d1af334e49f2fc19cf88356028b86b17335a42bcb
 github.com/sysl-lang/plutovg v0.2.8 sha256:9f0ff7c5a277fbcedacb7734339d564813577bbec346bd1731be4a1f819b1532
+github.com/sysl-lang/plutovg v0.2.9 sha256:5648effc5414da4c8a4aae23de151b44b17a84f27faf3538a2614b4359962b2a
 github.com/sysl-lang/syslui v0.2.10 sha256:d63c5e75ba950e9bd1bef11a2aab6cbd6cc00011ccc964c9875d9d32f4321bc4

@@ -1,7 +1,7 @@
 // syslUI's code editor coloured by TextMate grammars.
 //
 //     dependencies {
-//       syslui-highlight { git = "github.com/sysl-lang/syslui-highlight", version = "0.1.2" }
+//       syslui-highlight { git = "github.com/sysl-lang/syslui-highlight", version = "0.1.3" }
 //     }
 //
 // The module a program imports is `sh.sysl.ui_highlight`. A program naming this one gets syslUI and
@@ -13,15 +13,15 @@
 // including a program with no editor in it. That is the argument that keeps SDL3 in `syslui-sdl`.
 package {
   name    = "syslui-highlight"
-  version = "0.1.2"
+  version = "0.1.3"
 
-  // The compiler this was written and tested against, which is also syslUI 0.2.10's floor.
-  sysl = "0.20.1"
+  // The compiler this was written and tested against, which is also syslUI 0.2.11's floor.
+  sysl = "0.21.0"
 }
 
 dependencies {
-  syslui      { git = "github.com/sysl-lang/syslui",      version = "0.2.10" }
-  highlighter { git = "github.com/sysl-lang/highlighter", version = "0.3.0" }
+  syslui      { git = "github.com/sysl-lang/syslui",      version = "0.2.11" }
+  highlighter { git = "github.com/sysl-lang/highlighter", version = "0.3.1" }
 }
 
 // **`heap`**, because a line's spans and the states handed out are sized by the text. **`posix`**
