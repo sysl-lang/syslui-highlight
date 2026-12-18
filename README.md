@@ -6,7 +6,7 @@ of its `LineHighlighter` trait over grammars in the TextMate format, by way of
 
 ```hocon
 dependencies {
-  syslui-highlight { git = "github.com/sysl-lang/syslui-highlight", version = "0.1.1" }
+  syslui-highlight { git = "github.com/sysl-lang/syslui-highlight", version = "0.1.2" }
 }
 ```
 

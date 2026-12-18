@@ -135,6 +135,26 @@ markdown_fence()
 
         assert(color_at(quote.spans, 2) == Some(DARK_COMMENT), s"${ext}: a quote is a comment")
 
+@test("markdown: a quote's state carries it to the next marked line, and a line without the marker ends it")
+markdown_quote_lines()
+    val h = hl("md")
+    val first = h.highlight("> note", h.initial())
+    val second = h.highlight("> more", first.state)
+
+    assert(color_at(second.spans, 2) == Some(DARK_COMMENT), "a continued quote is a comment")
+
+    val after = h.highlight("plain", second.state)
+
+    assert(color_at(after.spans, 0) != Some(DARK_COMMENT), "a line without > ends the quote")
+
+@test("markdown: a line indented four columns is code, coloured as a string")
+markdown_indented_code()
+    val h = hl("md")
+    val blank = h.highlight("", h.initial())
+    val code = h.highlight("    val s = 1", blank.state)
+
+    assert(color_at(code.spans, 4) == Some(DARK_STRING), "indented code is a string")
+
 @test("palette: the light palette and a caller's own replace the dark one")
 palettes()
     val light = textmate_highlighter("sysl", light_palette()).expect("sysl")
