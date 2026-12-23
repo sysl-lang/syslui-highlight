@@ -1,6 +1,7 @@
 module sh.sysl.ui_highlight
 
-import sh.sysl.ui.{Highlighted, LineHighlighter, Signal, Span, code_editor, document, plain_highlighter, signal}
+import sh.sysl.ui.{Highlighted, LineHighlighter, Signal, Span, code_editor, document, font_style,
+                    plain_highlighter, signal}
 import sysl.buf.{Buf, buf}
 
 // The TextMate highlighter: its colours per language, its states, and an editor driven through it.
@@ -180,6 +181,65 @@ palette_categories()
     assert(p.color_of("") == None)
     assert(p.color_of("operator") == None)
     assert(dark_palette() != light_palette())
+
+@test("palette: the shipped ones style nothing")
+palettes_without_styles()
+    for p in [dark_palette(), light_palette()]
+        val h = textmate_highlighter("sysl", p).expect("sysl")
+
+        assert(p.styles == Styles())
+        for s in h.highlight("val n: int = f(42, \"x\") // c", h.initial()).spans.view()
+            assert(s.style == font_style())
+
+@test("palette: a caller's styles reach the spans of the categories named, and no colour changes")
+palette_styles()
+    val chosen = Styles(keyword = font_style(bold = true), comment = font_style(italic = true),
+                        number = font_style(bold = true, italic = true))
+    val h = textmate_highlighter("sysl", dark_palette().styled(chosen)).expect("sysl")
+    val v = h.highlight("val n = 42 // c", h.initial()).spans.view()
+    var seen = 0
+
+    for s in v
+        val want =
+            if s.from == 0 then Span(0, 3, DARK_KEYWORD, font_style(bold = true))
+            elif s.from == 8 then Span(8, 10, DARK_NUMBER, font_style(bold = true, italic = true))
+            elif s.from == 11 then Span(11, 15, DARK_COMMENT, font_style(italic = true))
+            else Span(s.from, s.to, s.color)
+
+        assert(s == want, s"${s.from} to ${s.to}")
+        if s.style != font_style() then seen += 1
+
+    assert_eq(seen, 3)
+    assert(dark_palette().styled(chosen) != dark_palette(), "and they are part of what a palette is")
+    assert(dark_palette().styled(chosen).styled(Styles()) == dark_palette())
+
+@test("palette: style_of names the eight categories and nothing else")
+palette_style_of()
+    val b = font_style(bold = true)
+    val names = ["keyword", "string", "comment", "number", "type", "function", "variable", "punctuation"]
+    val each = [Styles(keyword = b), Styles(string = b), Styles(comment = b), Styles(number = b), Styles(`type` = b),
+                Styles(function = b), Styles(variable = b), Styles(punctuation = b)]
+
+    for i in 0..<names.len
+        for j in 0..<names.len
+            assert_eq(each[i].style_of(names[j]).bold, i == j, names[j])
+
+        assert(each[i].style_of("") == font_style() && each[i].style_of("operator") == font_style())
+
+@test("palette: neighbours of one colour and two styles are two spans, and of one style are one")
+palette_styles_split()
+    val flat = Palette(keyword = 1, string = 1, comment = 1, number = 1, `type` = 1, function = 1, variable = 1,
+                       punctuation = 1)
+    val line = "\"a\"// c"
+    val one = textmate_highlighter("sysl", flat).expect("sysl")
+    val two = textmate_highlighter("sysl", flat.styled(Styles(comment = font_style(italic = true)))).expect("sysl")
+
+    assert_eq(one.highlight(line, one.initial()).spans.len(), 1)
+
+    val v = two.highlight(line, two.initial()).spans
+
+    assert_eq(v.len(), 2)
+    assert(v[0] == Span(0, 3, 1) && v[1] == Span(3, 7, 1, font_style(italic = true)))
 
 // ## States
 

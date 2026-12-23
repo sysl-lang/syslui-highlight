@@ -29,11 +29,23 @@ val editor = code_editor(document(text), 1, highlighter = hl)
 | `textmate_from_json(grammar, palette = dark_palette())` | `Result[&LineHighlighter, string]` — over a `.tmLanguage.json` text the program read itself |
 | `textmate_from(h, palette = dark_palette())` | `&LineHighlighter` — over a `highlighter.Highlighter` already loaded |
 | `dark_palette()`, `light_palette()` | One Dark and One Light, for syslUI's `dark()` and `light()` |
-| `Palette(keyword, string, comment, number, type, function, variable, punctuation)` | a caller's own colours, `0xRRGGBB` |
+| `Palette(keyword, string, comment, number, type, function, variable, punctuation, styles = Styles())` | a caller's own colours, `0xRRGGBB`, and which are bold or italic |
+| `palette.styled(styles)` | the same colours with those styles |
+| `Styles(keyword = …, string = …, …)` | a syslUI `FontStyle` for each category, the regular one for any not named |
 
 Each token's category is `highlighter`'s `category_of_scopes`; a token with none gets no span and is
-drawn in the theme's ink. Neighbouring tokens of one colour are one span, and a span's offsets are
-bytes, on character boundaries.
+drawn in the theme's ink. Neighbouring tokens of one colour and one style are one span, and a span's
+offsets are bytes, on character boundaries.
+
+Both shipped palettes are colours alone. Bold keywords and italic comments are a caller's to ask for:
+
+```
+import sh.sysl.ui.font_style
+import sh.sysl.ui_highlight.{Styles, dark_palette, textmate_highlighter}
+
+val styles = Styles(keyword = font_style(bold = true), comment = font_style(italic = true))
+val hl = textmate_highlighter("sysl", dark_palette().styled(styles))
+```
 
 ## States
 

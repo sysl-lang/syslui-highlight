@@ -1,7 +1,7 @@
 module sh.sysl.ui_highlight
 
 import sh.sysl.highlighter.{Highlighter, LineState, Token, category_of_scopes, from_json, grammar_for_extension}
-import sh.sysl.ui.{Highlighted, LineHighlighter, Span}
+import sh.sysl.ui.{FontStyle, Highlighted, LineHighlighter, Span, font_style}
 import sysl.buf.{Buf, buf}
 
 // syslUI's `LineHighlighter` over a grammar in the TextMate format: a code editor's rows coloured by
@@ -17,8 +17,35 @@ import sysl.buf.{Buf, buf}
 // **A span's offsets are bytes**, as the editor's are, and a token's text is a run of whole
 // characters, so every span starts and ends on a character's first byte.
 
-// The colour of each rendering category `category_of_scopes` answers, as `0xRRGGBB`. A token whose
-// category is `""` gets no span and is drawn in the theme's ink.
+// The style of each rendering category, the regular one for every category not named:
+//
+//     Styles(keyword = font_style(bold = true), comment = font_style(italic = true))
+struct Styles derives Eq
+    keyword: FontStyle = font_style()
+    string: FontStyle = font_style()
+    comment: FontStyle = font_style()
+    number: FontStyle = font_style()
+    `type`: FontStyle = font_style()
+    function: FontStyle = font_style()
+    variable: FontStyle = font_style()
+    punctuation: FontStyle = font_style()
+
+    // `category`'s style, the regular one for `""` and for a name no palette holds.
+    style_of(self, category: string) -> FontStyle
+        category match
+            "keyword" -> self.keyword
+            "string" -> self.string
+            "comment" -> self.comment
+            "number" -> self.number
+            "type" -> self.`type`
+            "function" -> self.function
+            "variable" -> self.variable
+            "punctuation" -> self.punctuation
+            _ -> font_style()
+end Styles
+
+// The colour of each rendering category `category_of_scopes` answers, as `0xRRGGBB`, and its style. A
+// token whose category is `""` gets no span and is drawn in the theme's ink.
 struct Palette derives Eq
     keyword: u32
     string: u32
@@ -28,6 +55,17 @@ struct Palette derives Eq
     function: u32
     variable: u32
     punctuation: u32
+
+    // Which of them are bold or italic. None is unless a palette says so.
+    styles: Styles = Styles()
+
+    // This palette with `styles` in place of its own.
+    styled(self, styles: Styles) -> Palette
+        var p = self
+
+        p.styles = styles
+        p
+    end styled
 
     // `category`'s colour, or `None` for `""` and for a name this palette does not hold.
     color_of(self, category: string) -> Option[u32]
@@ -107,7 +145,7 @@ textmate_from(h: Highlighter, palette: Palette = dark_palette()) -> &LineHighlig
     TextMate(h, palette, states)
 
 // A line's tokens as spans, each from where the token before it ended: one per token with a colour,
-// and a run of neighbours in one colour joined into one.
+// and a run of neighbours in one colour and one style joined into one.
 private spans_of(tokens: Buf[Token], palette: Palette) -> Buf[Span]
     var spans: Buf[Span] = buf()
     var at = 0
@@ -116,14 +154,17 @@ private spans_of(tokens: Buf[Token], palette: Palette) -> Buf[Span]
         val to = at + int(t.text.len)
 
         if to > at
-            palette.color_of(category_of_scopes(t.scopes.view())) match
+            val category = category_of_scopes(t.scopes.view())
+
+            palette.color_of(category) match
                 Some(c) ->
                     val n = spans.len()
+                    val style = palette.styles.style_of(category)
 
-                    if n > 0 && spans[n - 1].to == at && spans[n - 1].color == c
-                        spans[n - 1] = Span(spans[n - 1].from, to, c)
+                    if n > 0 && spans[n - 1].to == at && spans[n - 1].color == c && spans[n - 1].style == style
+                        spans[n - 1] = Span(spans[n - 1].from, to, c, style)
                     else
-                        spans.push(Span(at, to, c))
+                        spans.push(Span(at, to, c, style))
                 None -> ()
 
         at = to
