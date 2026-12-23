@@ -6,7 +6,7 @@ of its `LineHighlighter` trait over grammars in the TextMate format, by way of
 
 ```hocon
 dependencies {
-  syslui-highlight { git = "github.com/sysl-lang/syslui-highlight", version = "0.1.2" }
+  syslui-highlight { git = "github.com/sysl-lang/syslui-highlight", version = "0.2.0" }
 }
 ```
 
@@ -25,9 +25,9 @@ val editor = code_editor(document(text), 1, highlighter = hl)
 
 | function | answers |
 |---|---|
-| `textmate_highlighter(extension, palette = dark_palette())` | `Option[&LineHighlighter]` — `None` for an extension `highlighter` carries no grammar for (`sysl`, `avin`, `lavin`, `md`, `markdown` with its fenced code, `hocon`, `conf`, `rs`, `py`, `ts`, `js`, `json`, `yml`, `sh`, `html`, `xml`, `css`, `go`, …) |
-| `textmate_from_json(grammar, palette = dark_palette())` | `Result[&LineHighlighter, string]` — over a `.tmLanguage.json` text the program read itself |
-| `textmate_from(h, palette = dark_palette())` | `&LineHighlighter` — over a `highlighter.Highlighter` already loaded |
+| `textmate_highlighter(extension, palette = dark_palette())` | `Option[&LineHighlighter]` — `None` for an extension `highlighter` carries no grammar for (`sysl`, `avin`, `lavin`, `md`, `markdown` with its fenced code, `hocon`, `conf`, `rs`, `py`, `ts`, `js`, `json`, `yml`, `sh`, `html` with its `<style>` and `<script>`, `xml`, `css`, `go`, `c`, `cpp`, `sql`, `toml`, …) |
+| `textmate_from_json(grammar, palette = dark_palette())` | `Result[&LineHighlighter, string]` — over a `.tmLanguage.json` text the program read itself, alone: another grammar it includes by name is not looked for |
+| `textmate_from(h, palette = dark_palette())` | `&LineHighlighter` — over a `highlighter.Highlighter` already loaded, such as one from a `Registry` of the program's own |
 | `dark_palette()`, `light_palette()` | One Dark and One Light, for syslUI's `dark()` and `light()` |
 | `Palette(keyword, string, comment, number, type, function, variable, punctuation, styles = Styles())` | a caller's own colours, `0xRRGGBB`, and which are bold or italic |
 | `palette.styled(styles)` | the same colours with those styles |

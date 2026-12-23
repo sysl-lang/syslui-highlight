@@ -27,6 +27,16 @@ private has_span(spans: Buf[Span], from: int, to: int, color: u32) -> bool
 
     false
 
+// The colour of `row`'s first character with the rows of `above` before it.
+private after(h: &LineHighlighter, above: []const string, row: string) -> Option[u32]
+    var state = h.initial()
+
+    for line in above
+        state = h.highlight(line, state).state
+
+    color_at(h.highlight(row, state).spans, 0)
+end after
+
 // Whether `b[i]` starts a character, or is the end of the bytes.
 private on_boundary(s: string, i: int) -> bool = i == int(s.len) || (s.bytes[usize(i)] & 0xC0) != 0x80
 
@@ -135,6 +145,23 @@ markdown_fence()
         val quote = h.highlight("> note", h.initial())
 
         assert(color_at(quote.spans, 2) == Some(DARK_COMMENT), s"${ext}: a quote is a comment")
+
+@test("markdown: a fence of any carried language is coloured by that language's grammar")
+markdown_other_fences()
+    val h = hl("md")
+
+    assert(after(h, ["```js"], "const n = 1") == Some(DARK_KEYWORD), "javascript")
+    assert(after(h, ["```python"], "import os") == Some(DARK_KEYWORD), "python")
+    assert(after(h, ["```js", "const n = 1", "```"], "const n = 1") == None, "the closed fence is over")
+
+@test("html: a page's script and style are coloured by their own grammars, and its text is not")
+html_embedded()
+    val h = hl("html")
+
+    assert(after(h, ["<script>"], "const n = 1") == Some(DARK_KEYWORD), "the script")
+    assert(after(h, ["<style>"], "/* note */") == Some(DARK_COMMENT), "the style")
+    assert(after(h, ["<p>"], "const n = 1") == None, "the text")
+    assert(after(h, ["<script>", "const n = 1", "</script>"], "const n = 1") == None, "after the script")
 
 @test("markdown: a quote's state carries it to the next marked line, and a line without the marker ends it")
 markdown_quote_lines()

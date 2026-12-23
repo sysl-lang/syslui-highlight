@@ -1,6 +1,6 @@
 module sh.sysl.ui_highlight
 
-import sh.sysl.highlighter.{Highlighter, LineState, Token, category_of_scopes, from_json, grammar_for_extension}
+import sh.sysl.highlighter.{Highlighter, LineState, Token, carried, category_of_scopes, from_json, scope_for_extension}
 import sh.sysl.ui.{FontStyle, Highlighted, LineHighlighter, Span, font_style}
 import sysl.buf.{Buf, buf}
 
@@ -122,18 +122,20 @@ impl LineHighlighter for TextMate
 
 // The highlighter for files ending in `.extension` (no dot, any case), from the grammars the
 // `highlighter` package carries -- `sysl`, `avin`, `lavin`, `rs`, `py`, `ts`, `json`, `yml`, `sh`,
-// `html`, `xml`, `css`, `go` and the rest of `grammar_for_extension`'s list. `None` for an extension
-// it carries no grammar for, which a caller answers with `plain_highlighter()`.
+// `html`, `xml`, `css`, `go` and the rest of `scope_for_extension`'s list. A language inside another is
+// coloured by its own grammar: Markdown's fenced code, a page's `<style>` and `<script>`. `None` for an
+// extension it carries no grammar for, which a caller answers with `plain_highlighter()`.
 textmate_highlighter(extension: string, palette: Palette = dark_palette()) -> Option[&LineHighlighter]
-    grammar_for_extension(extension) match
-        Some(json) ->
-            from_json(json) match
+    scope_for_extension(extension) match
+        Some(scope) ->
+            carried().highlighter(scope) match
                 Ok(h) -> Some(textmate_from(h, palette))
                 Err(_) -> None
         None -> None
 
 // The highlighter for a grammar's JSON text -- a `.tmLanguage.json` file a program read itself --
-// or why it is not one.
+// or why it is not one. The grammar is alone: another it includes by name is not looked for, so for
+// several together make a `highlighter.Registry` and hand its highlighter to `textmate_from`.
 textmate_from_json(grammar: string, palette: Palette = dark_palette()) -> Result[&LineHighlighter, string]
     Ok(textmate_from(from_json(grammar)?, palette))
 
